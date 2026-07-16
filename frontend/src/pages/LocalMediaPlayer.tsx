@@ -14,7 +14,10 @@ import WordAnalysisSidebar from '../components/WordAnalysisSidebar';
 
 const DB_NAMES = { video: 'BYOC_VIDEO_DB', audio: 'BYOC_AUDIO_DB' } as const;
 type MediaType = 'video' | 'audio';
-interface SessionData { mediaFile: File; subtitleFile: File | null; }
+interface SessionData {
+  mediaFile: File;
+  subtitleFile: File | null;
+}
 
 export default function LocalMediaPlayer() {
   const navigate = useNavigate();
@@ -63,7 +66,7 @@ export default function LocalMediaPlayer() {
   const getEl = useCallback(
     (): HTMLVideoElement | HTMLAudioElement | null =>
       mediaType === 'video' ? videoRef.current : audioRef.current,
-    [mediaType]
+    [mediaType],
   );
 
   // ---------------------------------------------------------------------------
@@ -74,20 +77,23 @@ export default function LocalMediaPlayer() {
     return file.name.toLowerCase().endsWith('.lrc') ? parseLrc(text) : parseSrtVtt(text);
   };
 
-  const saveThrottled = useCallback((time: number) => {
-    if (!mediaFile || !getEl()) return;
-    const now = Date.now();
-    if (now - lastSaveTime.current < 3000) return;
-    lastSaveTime.current = now;
-    saveProgress({
-      id: `local_${mediaType}_${mediaFile.name}`,
-      title: mediaFile.name,
-      source: 'Локальный файл',
-      timestamp: time,
-      duration: getEl()!.duration || 0,
-      isLocal: true,
-    });
-  }, [mediaFile, mediaType, saveProgress, getEl]);
+  const saveThrottled = useCallback(
+    (time: number) => {
+      if (!mediaFile || !getEl()) return;
+      const now = Date.now();
+      if (now - lastSaveTime.current < 3000) return;
+      lastSaveTime.current = now;
+      saveProgress({
+        id: `local_${mediaType}_${mediaFile.name}`,
+        title: mediaFile.name,
+        source: 'Локальный файл',
+        timestamp: time,
+        duration: getEl()!.duration || 0,
+        isLocal: true,
+      });
+    },
+    [mediaFile, mediaType, saveProgress, getEl],
+  );
 
   // ---------------------------------------------------------------------------
   // Initialization
@@ -97,7 +103,11 @@ export default function LocalMediaPlayer() {
 
     const setupFiles = async (file: File, subFile: File | null) => {
       const url = URL.createObjectURL(file);
-      if (mounted) { setMediaFile(file); setMediaUrl(url); setIsReady(true); }
+      if (mounted) {
+        setMediaFile(file);
+        setMediaUrl(url);
+        setIsReady(true);
+      }
       if (subFile && mounted) {
         setSubtitleFile(subFile);
         const parsed = await parseSubtitleFile(subFile);
@@ -109,13 +119,21 @@ export default function LocalMediaPlayer() {
 
     const init = async () => {
       const state = location.state as any;
-      if (state?.mediaFile) { await setupFiles(state.mediaFile, state.subtitleFile ?? null); return; }
+      if (state?.mediaFile) {
+        await setupFiles(state.mediaFile, state.subtitleFile ?? null);
+        return;
+      }
       const legacy: File | undefined = state?.videoFile ?? state?.audioFile;
-      if (legacy) { await setupFiles(legacy, state?.subtitleFile ?? null); return; }
+      if (legacy) {
+        await setupFiles(legacy, state?.subtitleFile ?? null);
+        return;
+      }
       const saved = await loadSession<SessionData>(dbName);
       if (saved?.mediaFile && mounted) {
         const url = URL.createObjectURL(saved.mediaFile);
-        setMediaFile(saved.mediaFile); setMediaUrl(url); setIsReady(true);
+        setMediaFile(saved.mediaFile);
+        setMediaUrl(url);
+        setIsReady(true);
         if (saved.subtitleFile) {
           setSubtitleFile(saved.subtitleFile);
           const parsed = await parseSubtitleFile(saved.subtitleFile);
@@ -125,7 +143,9 @@ export default function LocalMediaPlayer() {
     };
 
     init();
-    return () => { mounted = false; };
+    return () => {
+      mounted = false;
+    };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Redirect if nothing loaded
@@ -144,7 +164,12 @@ export default function LocalMediaPlayer() {
   }, [volume, getEl]);
 
   // Revoke blob URL on unmount
-  useEffect(() => () => { if (mediaUrl) URL.revokeObjectURL(mediaUrl); }, [mediaUrl]);
+  useEffect(
+    () => () => {
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl);
+    },
+    [mediaUrl],
+  );
 
   // ---------------------------------------------------------------------------
   // Playback event handlers
@@ -174,7 +199,7 @@ export default function LocalMediaPlayer() {
     saveThrottled(time);
 
     // Subtitle sync
-    const idx = subtitles.findIndex(s => time >= s.start && time < s.end);
+    const idx = subtitles.findIndex((s) => time >= s.start && time < s.end);
     if (idx !== -1 && idx !== activeSubtitleIndex) {
       setActiveSubtitleIndex(idx);
       const row = subtitleListRef.current?.querySelector(`[data-idx="${idx}"]`) as HTMLElement;
@@ -193,7 +218,11 @@ export default function LocalMediaPlayer() {
     if (!el) return;
     // Use the element's actual paused state to avoid React state desync
     // that can happen after rapid pause + seek interactions.
-    if (!el.paused) { el.pause(); } else { el.play().catch(console.error); }
+    if (!el.paused) {
+      el.pause();
+    } else {
+      el.play().catch(console.error);
+    }
   };
 
   const handleSeek = (time: number) => {
@@ -224,13 +253,22 @@ export default function LocalMediaPlayer() {
   // Word handlers
   // ---------------------------------------------------------------------------
   const onWordClick = (e: React.MouseEvent, word: SubtitleWord) => {
-    e.stopPropagation(); e.preventDefault();
+    e.stopPropagation();
+    e.preventDefault();
     setHoveredWord(word);
     getEl()?.pause();
   };
 
   const toggleSaveWord = (wordText: string) => {
-    setSavedWords(prev => { const next = new Set(prev); next.has(wordText) ? next.delete(wordText) : next.add(wordText); return next; });
+    setSavedWords((prev) => {
+      const next = new Set(prev);
+      if (next.has(wordText)) {
+        next.delete(wordText);
+      } else {
+        next.add(wordText);
+      }
+      return next;
+    });
   };
 
   const handleGenerateBreakdown = (target?: SubtitleWord) => {
@@ -238,14 +276,21 @@ export default function LocalMediaPlayer() {
     if (!word) return;
     setIsGenerating(true);
     setTimeout(() => {
-      const updated: SubtitleWord = { ...word, translation: '[С сервера] Перевод', grammar: '[С сервера] Разбор.', particles: '[С сервера] Морфология' };
+      const updated: SubtitleWord = {
+        ...word,
+        translation: '[С сервера] Перевод',
+        grammar: '[С сервера] Разбор.',
+        particles: '[С сервера] Морфология',
+      };
       const phrase = '[С сервера] Перевод фразы.';
       if (word.text === hoveredWord?.text) setHoveredWord(updated);
-      setSubtitles(prev => prev.map(b => ({
-        ...b,
-        translation: b.words.some(w => w.text === word.text) ? phrase : b.translation,
-        words: b.words.map(w => w.text === word.text ? updated : w),
-      })));
+      setSubtitles((prev) =>
+        prev.map((b) => ({
+          ...b,
+          translation: b.words.some((w) => w.text === word.text) ? phrase : b.translation,
+          words: b.words.map((w) => (w.text === word.text ? updated : w)),
+        })),
+      );
       setIsGenerating(false);
     }, 800);
   };
@@ -253,31 +298,48 @@ export default function LocalMediaPlayer() {
   const handleTranslateAll = () => {
     setIsTranslatingAll(true);
     setTimeout(() => {
-      setSubtitles(prev => prev.map(s => ({
-        ...s, translation: '[С сервера] Перевод фразы.',
-        words: s.words.map(w => ({ ...w, translation: '[С сервера] Перевод', grammar: '[С сервера] Разбор' })),
-      })));
+      setSubtitles((prev) =>
+        prev.map((s) => ({
+          ...s,
+          translation: '[С сервера] Перевод фразы.',
+          words: s.words.map((w) => ({
+            ...w,
+            translation: '[С сервера] Перевод',
+            grammar: '[С сервера] Разбор',
+          })),
+        })),
+      );
       setIsTranslatingAll(false);
     }, 1500);
   };
 
   const handleReset = () => {
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
-    setMediaFile(null); setMediaUrl(''); setSubtitles([]); setIsPlaying(false); setIsReady(false);
+    setMediaFile(null);
+    setMediaUrl('');
+    setSubtitles([]);
+    setIsPlaying(false);
+    setIsReady(false);
     navigate(mediaType === 'video' ? '/rooms/video' : '/rooms/audio');
   };
 
   // Audio-mode: inline upload handlers
   const handleAudioFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
     if (mediaUrl) URL.revokeObjectURL(mediaUrl);
     const url = URL.createObjectURL(file);
-    setMediaFile(file); setMediaUrl(url); setIsReady(true); setIsPlaying(false); setCurrentTime(0);
+    setMediaFile(file);
+    setMediaUrl(url);
+    setIsReady(true);
+    setIsPlaying(false);
+    setCurrentTime(0);
     await saveSession(dbName, { mediaFile: file, subtitleFile: subtitleFile });
   };
 
   const handleSubtitleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]; if (!file) return;
+    const file = e.target.files?.[0];
+    if (!file) return;
     setSubtitleFile(file);
     const parsed = await parseSubtitleFile(file);
     setSubtitles(parsed);
@@ -327,10 +389,14 @@ export default function LocalMediaPlayer() {
             'w-10 h-10 rounded-full flex items-center justify-center transition-all shadow-lg shrink-0',
             overlay
               ? 'text-white hover:text-brand-cyan hover:scale-110'
-              : 'bg-brand-cyan hover:bg-brand-cyan/80 text-white shadow-brand-cyan/20'
+              : 'bg-brand-cyan hover:bg-brand-cyan/80 text-white shadow-brand-cyan/20',
           )}
         >
-          {isPlaying ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+          {isPlaying ? (
+            <Pause className="w-5 h-5 fill-current" />
+          ) : (
+            <Play className="w-5 h-5 fill-current ml-0.5" />
+          )}
         </button>
         <span className="text-sm text-slate-400 font-mono tabular-nums">
           {formatTime(currentTime)} / {formatTime(duration)}
@@ -340,11 +406,11 @@ export default function LocalMediaPlayer() {
         <div className="flex items-center gap-2 text-slate-400">
           <Volume2
             className="w-4 h-4 cursor-pointer hover:text-white transition-colors shrink-0"
-            onClick={() => setVolume(v => v === 0 ? 1 : 0)}
+            onClick={() => setVolume((v) => (v === 0 ? 1 : 0))}
           />
           <div
             className="w-16 sm:w-20 h-1.5 bg-slate-800 rounded-full cursor-pointer relative"
-            onClick={e => {
+            onClick={(e) => {
               const rect = e.currentTarget.getBoundingClientRect();
               setVolume(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
             }}
@@ -362,7 +428,7 @@ export default function LocalMediaPlayer() {
               'px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1 text-xs font-medium border',
               showSubtitles
                 ? 'text-brand-cyan bg-brand-cyan/10 border-brand-cyan/20'
-                : 'text-slate-400 hover:text-white bg-slate-800 border-slate-700'
+                : 'text-slate-400 hover:text-white bg-slate-800 border-slate-700',
             )}
           >
             <Subtitles className="w-4 h-4" />
@@ -370,7 +436,10 @@ export default function LocalMediaPlayer() {
           </button>
         )}
         {mediaType === 'video' && (
-          <button onClick={toggleFullscreen} className="text-slate-400 hover:text-white transition-colors shrink-0">
+          <button
+            onClick={toggleFullscreen}
+            className="text-slate-400 hover:text-white transition-colors shrink-0"
+          >
             <Maximize className="w-5 h-5" />
           </button>
         )}
@@ -413,7 +482,8 @@ export default function LocalMediaPlayer() {
           orientation="horizontal"
           className={cn(
             'h-full w-full flex overflow-hidden flex-col md:flex-row',
-            !isFullscreen && 'bg-[#0c0c0e] rounded-3xl border border-zinc-800/50 shadow-2xl max-w-[1600px] mx-auto'
+            !isFullscreen &&
+              'bg-[#0c0c0e] rounded-3xl border border-zinc-800/50 shadow-2xl max-w-[1600px] mx-auto',
           )}
         >
           {/* LEFT PANEL */}
@@ -461,11 +531,15 @@ export default function LocalMediaPlayer() {
                           'flex items-center gap-2 px-3 py-2 border rounded-xl text-xs font-bold transition-all',
                           subtitleFile
                             ? 'bg-brand-cyan/10 text-brand-cyan border-brand-cyan/20'
-                            : 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-zinc-200'
+                            : 'bg-zinc-800 hover:bg-zinc-700 border-zinc-700 text-zinc-200',
                         )}
                       >
                         <Subtitles className="w-4 h-4 shrink-0" />
-                        <span>{subtitleFile ? ('Текст: ' + subtitleFile.name.slice(0, 16) + '…') : 'Загрузить субтитры'}</span>
+                        <span>
+                          {subtitleFile
+                            ? 'Текст: ' + subtitleFile.name.slice(0, 16) + '…'
+                            : 'Загрузить субтитры'}
+                        </span>
                       </button>
                     </div>
 
@@ -477,8 +551,20 @@ export default function LocalMediaPlayer() {
                   </div>
 
                   {/* Hidden file inputs */}
-                  <input ref={audioInputRef} type="file" className="hidden" accept="audio/*" onChange={handleAudioFileChange} />
-                  <input ref={subtitleInputRef} type="file" className="hidden" accept=".srt,.vtt,.lrc" onChange={handleSubtitleFileChange} />
+                  <input
+                    ref={audioInputRef}
+                    type="file"
+                    className="hidden"
+                    accept="audio/*"
+                    onChange={handleAudioFileChange}
+                  />
+                  <input
+                    ref={subtitleInputRef}
+                    type="file"
+                    className="hidden"
+                    accept=".srt,.vtt,.lrc"
+                    onChange={handleSubtitleFileChange}
+                  />
                 </div>
 
                 {/* Subtitle list */}
@@ -519,19 +605,21 @@ export default function LocalMediaPlayer() {
                     {showSubtitles && activeSubtitle && (
                       <div className="absolute bottom-[72px] left-0 right-0 flex justify-center z-30 px-6 pointer-events-none">
                         <div className="bg-black/75 backdrop-blur-md px-6 py-3 rounded-2xl border border-white/10 shadow-2xl inline-block pointer-events-auto max-w-[90%]">
-                          <div className={cn(
-                            'flex flex-wrap justify-center gap-x-1 gap-y-1 font-korean tracking-wide',
-                            isFullscreen ? 'text-4xl md:text-5xl' : 'text-2xl md:text-3xl'
-                          )}>
+                          <div
+                            className={cn(
+                              'flex flex-wrap justify-center gap-x-1 gap-y-1 font-korean tracking-wide',
+                              isFullscreen ? 'text-4xl md:text-5xl' : 'text-2xl md:text-3xl',
+                            )}
+                          >
                             {activeSubtitle.words.map((word, wIdx) => (
                               <span
                                 key={wIdx}
-                                onClick={e => onWordClick(e, word)}
+                                onClick={(e) => onWordClick(e, word)}
                                 className={cn(
                                   'cursor-pointer transition-all duration-200 rounded-xl px-1.5 py-1 hover:bg-brand-cyan/20 hover:text-white drop-shadow-lg',
                                   hoveredWord?.text === word.text
                                     ? 'bg-brand-cyan text-white font-bold scale-110 shadow-[0_0_20px_rgba(112,161,215,0.4)]'
-                                    : 'text-white'
+                                    : 'text-white',
                                 )}
                               >
                                 {word.text}

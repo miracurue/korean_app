@@ -1,0 +1,26 @@
+# Build outputs
+dist/
+build/
+node_modules/
+
+# Generated files
+backend/dist/
+frontend/dist/
+frontend/package-lock.json
+
+# Large data files
+scripts/dictionary_seed.sql
+
+# Media files
+backend/public/media/
+frontend/public/pics/
+frontend/public/quotes/
+
+# Lock files (already formatted)
+package-lock.json
+
+# Documentation with custom formatting
+docs/
+
+# Configuration that shouldn't be reformatted
+.husky/

@@ -1,17 +1,44 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
 import { Panel, Group, Separator } from 'react-resizable-panels';
 import {
-  Sparkles, Loader2, ArrowLeft, Heart, Bookmark, Share2,
-  Upload, Music, RotateCcw
+  Sparkles,
+  Loader2,
+  ArrowLeft,
+  Heart,
+  Bookmark,
+  Share2,
+  Upload,
+  Music,
+  RotateCcw,
 } from 'lucide-react';
-import { MOCK_QUOTES } from '../data/quotes';
+import { MOCK_QUOTES, type Quote } from '../data/quotes';
 import { cn } from '../lib/utils';
 import FontSizeControl from '../components/FontSizeControl';
 
 export default function QuoteReader() {
   const { id } = useParams();
-  const activeQuote = id ? MOCK_QUOTES.find(q => q.id === id) : MOCK_QUOTES[0];
+  // Initialise from the static catalog (renders instantly & works offline), then
+  // refresh from the API if available.
+  const [activeQuote, setActiveQuote] = useState<Quote | null>(
+    () => (id ? MOCK_QUOTES.find((q) => q.id === id) : MOCK_QUOTES[0]) ?? null,
+  );
+
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    fetch(`/api/quotes/${encodeURIComponent(id)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Quote | null) => {
+        if (!cancelled && data && data.id) setActiveQuote(data);
+      })
+      .catch(() => {
+        /* offline / not in DB — keep static fallback */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
   const [selectedWord, setSelectedWord] = useState<{
     text: string;
@@ -31,7 +58,7 @@ export default function QuoteReader() {
 
   if (!activeQuote) return <Navigate to="/quotes" />;
 
-  const words = activeQuote.textKor.split(' ').map(word => ({
+  const words = activeQuote.textKor.split(' ').map((word) => ({
     text: word,
     translation: 'Перевод слова...',
     baseForm: word.replace(/[은는이가을를요]$/, ''),
@@ -39,7 +66,7 @@ export default function QuoteReader() {
     grammar: 'Грамматическое пояснение для этого слова в контексте.',
   }));
 
-  const handleWordClick = (word: typeof words[0]) => setSelectedWord(word);
+  const handleWordClick = (word: (typeof words)[0]) => setSelectedWord(word);
 
   const handleGenerateAI = () => {
     setIsGenerating(true);
@@ -47,7 +74,8 @@ export default function QuoteReader() {
       if (selectedWord) {
         setSelectedWord({
           ...selectedWord,
-          grammar: '[ИИ] В данной фразе используется специфическая конструкция, выражающая намерение или вежливую просьбу.',
+          grammar:
+            '[ИИ] В данной фразе используется специфическая конструкция, выражающая намерение или вежливую просьбу.',
           particles: '[ИИ] Морфема: корень + суффикс вежливости.',
         });
       }
@@ -57,7 +85,9 @@ export default function QuoteReader() {
 
   const handleGenerateAudio = () => {
     setIsGeneratingAudio(true);
-    setTimeout(() => { setIsGeneratingAudio(false); }, 2000);
+    setTimeout(() => {
+      setIsGeneratingAudio(false);
+    }, 2000);
   };
 
   return (
@@ -65,15 +95,21 @@ export default function QuoteReader() {
       {/* Page header — same as PoemReader */}
       <div className="mb-4 shrink-0 flex items-center justify-between px-2">
         <div className="flex flex-col md:flex-row items-start md:items-center gap-4">
-          <Link to="/quotes" className="p-2 -ml-2 text-zinc-500 hover:text-white transition-colors rounded-full hover:bg-white/5">
+          <Link
+            to="/quotes"
+            className="p-2 -ml-2 text-zinc-500 hover:text-white transition-colors rounded-full hover:bg-white/5"
+          >
             <ArrowLeft size={20} />
           </Link>
           <div className="flex flex-col">
             <h1 className="text-lg font-bold text-white leading-tight">
-              {activeQuote.textKor.slice(0, 30)}{activeQuote.textKor.length > 30 ? '…' : ''}{' '}
+              {activeQuote.textKor.slice(0, 30)}
+              {activeQuote.textKor.length > 30 ? '…' : ''}{' '}
               <span className="text-sm text-zinc-500 font-normal ml-1">({activeQuote.source})</span>
             </h1>
-            <span className="text-[10px] text-zinc-500 uppercase tracking-widest font-bold">— Цитатник</span>
+            <span className="text-[10px] text-zinc-500 uppercase tracking-widest font-bold">
+              — Цитатник
+            </span>
           </div>
         </div>
         <FontSizeControl fontSize={fontSize} min={16} max={120} step={4} onChange={setFontSize} />
@@ -86,7 +122,6 @@ export default function QuoteReader() {
       >
         {/* LEFT COLUMN — audio block + content + social buttons */}
         <Panel defaultSize={40} minSize={20} className="flex flex-col min-h-0 bg-zinc-950">
-
           {/* Audio / TTS area — same structure as PoemReader audio block */}
           <div className="w-full shrink-0 bg-zinc-900/80 p-6 flex flex-col md:flex-row items-center gap-6 relative overflow-hidden">
             <div className="absolute inset-0 bg-brand-cyan/10 opacity-20 blur-3xl pointer-events-none" />
@@ -94,19 +129,28 @@ export default function QuoteReader() {
             {/* Cover art / quote icon */}
             <div className="relative z-10 w-24 h-24 md:w-32 md:h-32 rounded-2xl overflow-hidden shadow-xl border border-white/10 shrink-0 bg-zinc-900 flex items-center justify-center">
               <Music className="w-10 h-10 text-zinc-700" />
-              <div className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer" onClick={handleGenerateAudio}>
+              <div
+                className="absolute inset-0 bg-black/20 flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
+                onClick={handleGenerateAudio}
+              >
                 <div className="w-12 h-12 rounded-full bg-brand-cyan flex items-center justify-center shadow-lg">
-                  {isGeneratingAudio
-                    ? <Loader2 className="w-5 h-5 text-white animate-spin" />
-                    : <Sparkles className="w-5 h-5 text-white" />}
+                  {isGeneratingAudio ? (
+                    <Loader2 className="w-5 h-5 text-white animate-spin" />
+                  ) : (
+                    <Sparkles className="w-5 h-5 text-white" />
+                  )}
                 </div>
               </div>
             </div>
 
             <div className="flex-1 w-full space-y-4 relative z-10">
               <div>
-                <h2 className="text-brand-cyan text-sm font-semibold uppercase tracking-wider mb-1">Озвучка цитаты</h2>
-                <p className="text-xs text-zinc-500 mb-3">Загрузите свой файл или сгенерируйте ИИ-войслайн</p>
+                <h2 className="text-brand-cyan text-sm font-semibold uppercase tracking-wider mb-1">
+                  Озвучка цитаты
+                </h2>
+                <p className="text-xs text-zinc-500 mb-3">
+                  Загрузите свой файл или сгенерируйте ИИ-войслайн
+                </p>
                 <div className="flex gap-3 flex-wrap">
                   <button
                     className="flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-white rounded-xl text-xs font-bold transition-all border border-zinc-700"
@@ -120,7 +164,11 @@ export default function QuoteReader() {
                     onClick={handleGenerateAudio}
                     disabled={isGeneratingAudio}
                   >
-                    {isGeneratingAudio ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                    {isGeneratingAudio ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-4 h-4" />
+                    )}
                     СГЕНЕРИРОВАТЬ ИИ
                   </button>
                 </div>
@@ -131,7 +179,6 @@ export default function QuoteReader() {
           {/* Scrollable content area */}
           <div className="flex-1 overflow-y-auto scrollbar-hide p-6 lg:p-10 bg-zinc-950/20 relative">
             <div className="max-w-3xl mx-auto space-y-10">
-
               {/* Interactive Korean text — same clickable pattern as PoemReader words */}
               <div className="group flex flex-col gap-4 animate-in fade-in slide-in-from-left-4 duration-500">
                 <div
@@ -146,7 +193,7 @@ export default function QuoteReader() {
                         'font-korean px-1 -mx-0.5 rounded transition-colors cursor-pointer',
                         selectedWord?.text === word.text
                           ? 'bg-brand-cyan text-white shadow shadow-brand-cyan/20'
-                          : 'text-white hover:text-brand-cyan hover:bg-brand-cyan/20'
+                          : 'text-white hover:text-brand-cyan hover:bg-brand-cyan/20',
                       )}
                     >
                       {word.text}
@@ -168,32 +215,30 @@ export default function QuoteReader() {
               {/* Social action buttons — compact, inline below the quote */}
               <div className="flex items-center gap-3 pt-2">
                 <button
-                  onClick={() => setLiked(l => !l)}
+                  onClick={() => setLiked((l) => !l)}
                   className={cn(
                     'flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all',
                     liked
                       ? 'bg-rose-500/20 border-rose-500/40 text-rose-400'
-                      : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:text-rose-400 hover:border-rose-500/30'
+                      : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:text-rose-400 hover:border-rose-500/30',
                   )}
                 >
                   <Heart className={cn('w-3.5 h-3.5', liked && 'fill-current')} />
                   ЛАЙК
                 </button>
                 <button
-                  onClick={() => setSaved(s => !s)}
+                  onClick={() => setSaved((s) => !s)}
                   className={cn(
                     'flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold transition-all',
                     saved
                       ? 'bg-amber-500/20 border-amber-500/40 text-amber-400'
-                      : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:text-amber-400 hover:border-amber-500/30'
+                      : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:text-amber-400 hover:border-amber-500/30',
                   )}
                 >
                   <Bookmark className={cn('w-3.5 h-3.5', saved && 'fill-current')} />
                   СОХРАНИТЬ
                 </button>
-                <button
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:text-white hover:border-zinc-600 transition-all"
-                >
+                <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-bold bg-zinc-900/50 border-zinc-800 text-zinc-500 hover:text-white hover:border-zinc-600 transition-all">
                   <Share2 className="w-3.5 h-3.5" />
                   ПОДЕЛИТЬСЯ
                 </button>
@@ -205,15 +250,22 @@ export default function QuoteReader() {
         <Separator className="w-px bg-transparent hover:bg-brand-cyan/50 transition-colors cursor-col-resize hidden lg:block" />
 
         {/* RIGHT COLUMN — word breakdown — same as PoemReader */}
-        <Panel defaultSize={60} minSize={30} className="flex flex-col min-h-0 bg-zinc-900/95 backdrop-blur-md">
+        <Panel
+          defaultSize={60}
+          minSize={30}
+          className="flex flex-col min-h-0 bg-zinc-900/95 backdrop-blur-md"
+        >
           {selectedWord ? (
             <div className="p-5 lg:p-8 flex-1 min-h-0 overflow-y-auto scrollbar-hide animate-in slide-in-from-right-4 fade-in duration-300 flex flex-col">
               <div className="flex justify-between items-start mb-6">
                 <div>
-                  <h3 className="text-4xl md:text-5xl font-black text-white mb-2 font-korean">{selectedWord.text}</h3>
+                  <h3 className="text-4xl md:text-5xl font-black text-white mb-2 font-korean">
+                    {selectedWord.text}
+                  </h3>
                   {selectedWord.baseForm && (
                     <div className="text-sm font-medium text-zinc-400 bg-zinc-800/80 inline-block px-2.5 py-1 rounded border border-zinc-700/50">
-                      н.ф: <span className="text-zinc-200 font-korean">{selectedWord.baseForm}</span>
+                      н.ф:{' '}
+                      <span className="text-zinc-200 font-korean">{selectedWord.baseForm}</span>
                     </div>
                   )}
                 </div>
@@ -234,7 +286,9 @@ export default function QuoteReader() {
                     <span className="w-1.5 h-1.5 rounded-full bg-brand-cyan shrink-0" />
                     Перевод
                   </h4>
-                  <p className="text-2xl md:text-3xl font-bold text-white leading-tight">{selectedWord.translation}</p>
+                  <p className="text-2xl md:text-3xl font-bold text-white leading-tight">
+                    {selectedWord.translation}
+                  </p>
                 </div>
 
                 {/* Particles */}
@@ -270,9 +324,17 @@ export default function QuoteReader() {
                   disabled={isGenerating}
                   className="w-full lg:w-max px-8 py-3.5 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-200 font-medium rounded-xl transition-all border border-zinc-700 flex items-center justify-center gap-2"
                 >
-                  {isGenerating
-                    ? <><Loader2 className="w-5 h-5 animate-spin text-brand-cyan" />Генерация...</>
-                    : <><Sparkles className="w-5 h-5 text-brand-cyan" />Сгенерировать ИИ-разбор</>}
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin text-brand-cyan" />
+                      Генерация...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-5 h-5 text-brand-cyan" />
+                      Сгенерировать ИИ-разбор
+                    </>
+                  )}
                 </button>
                 <button className="w-full lg:w-max px-8 py-3.5 bg-brand-cyan hover:bg-brand-cyan/90 text-white font-medium rounded-xl transition-all shadow-lg shadow-brand-cyan/20 active:scale-[0.98]">
                   Добавить в личный словарь

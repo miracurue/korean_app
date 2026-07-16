@@ -6,20 +6,32 @@ const router = Router();
 // ============================================================
 // GET /api/dramas — List all videos grouped by series
 // ============================================================
-router.get('/', async (_req: Request, res: Response) => {
+router.get('/', async (req: Request, res: Response) => {
   try {
-    const result = await query(
-      `SELECT id, series_title, episode_number, video_url, tags, created_at
-       FROM videos
-       ORDER BY series_title, episode_number`
-    );
+    const { tag } = req.query;
+
+    let sql = `SELECT id, series_title, episode_number, video_url, tags, thumbnail_url, created_at
+       FROM videos`;
+    const params: string[] = [];
+
+    if (tag && typeof tag === 'string') {
+      sql += ` WHERE tags @> $1::jsonb`;
+      params.push(JSON.stringify([tag]));
+    }
+
+    sql += ` ORDER BY series_title, episode_number`;
+
+    const result = await query(sql, params);
 
     // Group by series_title to create drama cards
-    const grouped = new Map<string, {
-      series_title: string;
-      tags: string | null;
-      episodes: typeof result.rows;
-    }>();
+    const grouped = new Map<
+      string,
+      {
+        series_title: string;
+        tags: string | null;
+        episodes: typeof result.rows;
+      }
+    >();
 
     for (const row of result.rows) {
       const key = row.series_title;
@@ -41,6 +53,7 @@ router.get('/', async (_req: Request, res: Response) => {
         series_title: ep.series_title,
         episode_number: ep.episode_number,
         video_url: ep.video_url,
+        thumbnail_url: ep.thumbnail_url,
       })),
     }));
 
@@ -60,8 +73,8 @@ router.get('/:videoId/fragments', async (req: Request, res: Response) => {
   try {
     // Check video exists
     const videoResult = await query(
-      'SELECT id, series_title, episode_number, video_url, tags FROM videos WHERE id = $1',
-      [videoId]
+      'SELECT id, series_title, episode_number, video_url, tags, thumbnail_url FROM videos WHERE id = $1',
+      [videoId],
     );
 
     if (videoResult.rows.length === 0) {
@@ -99,7 +112,7 @@ router.get('/:videoId/fragments', async (req: Request, res: Response) => {
       WHERE f.video_id = $1
       GROUP BY f.id
       ORDER BY f.time_start`,
-      [videoId]
+      [videoId],
     );
 
     // Filter out null words (when LEFT JOIN finds no fragment_words)

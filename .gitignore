@@ -21,7 +21,6 @@ backend/public/media/
 Thumbs.db
 
 # Tooling
-.agent/
 .idea/
 .vscode/
 *.log
@@ -44,8 +43,26 @@ __pycache__/
 # npm cache
 .npm/
 
-# AI agent rules (local only)
-.clinerules/
+# CocoIndex Code (semantic code search index)
+.cocoindex_code/
 
-# Project specific
-features.md
+# Project docs, specs, and internal reasoning/notes (kept local, not for public repo)
+docs/
+AGENTS.md
+
+# AI assistant / agent tooling configs (personal, machine-specific)
+.claude/
+.clinerules
+.cline/
+.c
+memory-bank/
+
+# Personal tool data & local-only scripts
+.mcptix/
+_wsl
+
+# DB migrations already merged into schema.sql (schema.sql is the source of truth for fresh installs)
+backend/src/db/migrations/
+
+# Scratch progress/log/state files from data-import scripts
+scripts/_*

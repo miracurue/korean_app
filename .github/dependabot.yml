@@ -1,0 +1,83 @@
+# ── Dependabot: Automated dependency updates ───────────────────
+# Checks for outdated/vulnerable dependencies weekly
+# Creates PRs automatically with version bumps
+version: 2
+
+updates:
+  # ── Root workspace (npm) ──────────────────────────────────────
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '05:00'
+      timezone: 'Europe/Moscow'
+    open-pull-requests-limit: 5
+    labels:
+      - 'dependencies'
+      - 'npm'
+    commit-message:
+      prefix: 'deps'
+      include: 'scope'
+
+  # ── Frontend workspace (npm) ──────────────────────────────────
+  - package-ecosystem: 'npm'
+    directory: '/frontend'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '05:00'
+      timezone: 'Europe/Moscow'
+    open-pull-requests-limit: 5
+    labels:
+      - 'dependencies'
+      - 'frontend'
+      - 'npm'
+    commit-message:
+      prefix: 'deps(frontend)'
+      include: 'scope'
+
+  # ── Backend workspace (npm) ───────────────────────────────────
+  - package-ecosystem: 'npm'
+    directory: '/backend'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+      time: '05:00'
+      timezone: 'Europe/Moscow'
+    open-pull-requests-limit: 5
+    labels:
+      - 'dependencies'
+      - 'backend'
+      - 'npm'
+    commit-message:
+      prefix: 'deps(backend)'
+      include: 'scope'
+
+  # ── GitHub Actions ────────────────────────────────────────────
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    open-pull-requests-limit: 5
+    labels:
+      - 'dependencies'
+      - 'github-actions'
+    commit-message:
+      prefix: 'deps(ci)'
+      include: 'scope'
+
+  # ── Docker ────────────────────────────────────────────────────
+  - package-ecosystem: 'docker'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+      day: 'monday'
+    open-pull-requests-limit: 3
+    labels:
+      - 'dependencies'
+      - 'docker'
+    commit-message:
+      prefix: 'deps(docker)'
+      include: 'scope'

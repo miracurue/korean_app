@@ -1,13 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import {
-  FileVideo,
-  FileText,
-  Clock,
-  Save,
-  Download,
-  Play,
-  SkipBack,
-} from 'lucide-react';
+import { FileVideo, FileText, Clock, Save, Download, Play, SkipBack } from 'lucide-react';
 
 // ============================================================
 // Helpers
@@ -63,7 +55,7 @@ function stampLine(text: string, time: number): string {
 
 /** Generate SRT content from textarea format [HH:MM:SS,mmm]text */
 function generateSrt(text: string): string {
-  const lines = text.split('\n').filter(l => l.trim().length > 0);
+  const lines = text.split('\n').filter((l) => l.trim().length > 0);
 
   interface TimedLine {
     time: number;
@@ -118,7 +110,7 @@ function parseSrtToInternal(srtContent: string): string {
 
   let i = 0;
   while (i < lines.length) {
-    let line = lines[i].trim();
+    const line = lines[i].trim();
 
     // Skip empty lines and numeric cue IDs
     if (!line || /^\d+$/.test(line)) {
@@ -176,18 +168,21 @@ export default function SubtitleEditor() {
   // ============================================================
   // Video selection
   // ============================================================
-  const handleVideoSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleVideoSelect = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
 
-    // Revoke previous URL
-    if (videoUrl) URL.revokeObjectURL(videoUrl);
+      // Revoke previous URL
+      if (videoUrl) URL.revokeObjectURL(videoUrl);
 
-    const url = URL.createObjectURL(file);
-    setVideoFile(file);
-    setVideoUrl(url);
-    setVideoName(baseName(file.name));
-  }, [videoUrl]);
+      const url = URL.createObjectURL(file);
+      setVideoFile(file);
+      setVideoUrl(url);
+      setVideoName(baseName(file.name));
+    },
+    [videoUrl],
+  );
 
   // ============================================================
   // Text file loading
@@ -216,14 +211,14 @@ export default function SubtitleEditor() {
     if (!video) return;
 
     // First line auto-zero: if text is empty or has no timestamps yet
-    const lines = text.split('\n').filter(l => l.trim().length > 0);
-    const hasAnyTimestamp = lines.some(l => /^\[\d{2}:\d{2}:\d{2},\d{3}\]/.test(l.trim()));
+    const lines = text.split('\n').filter((l) => l.trim().length > 0);
+    const hasAnyTimestamp = lines.some((l) => /^\[\d{2}:\d{2}:\d{2},\d{3}\]/.test(l.trim()));
 
     if (!hasAnyTimestamp && lines.length > 0) {
       // First stamp: set line 1 to 00:00:00,000 if no timestamp exists
       const currentText = text;
       const allLines = currentText.split('\n');
-      const firstNonEmpty = allLines.findIndex(l => l.trim().length > 0);
+      const firstNonEmpty = allLines.findIndex((l) => l.trim().length > 0);
       if (firstNonEmpty !== -1 && !allLines[firstNonEmpty].trim().startsWith('[')) {
         allLines[firstNonEmpty] = `[00:00:00,000]${allLines[firstNonEmpty].trim()}`;
         setText(allLines.join('\n'));
@@ -243,10 +238,7 @@ export default function SubtitleEditor() {
         const lineCount = newText.split('\n').length;
         // Approximate scroll position
         const lineHeight = 24;
-        textareaRef.current.scrollTop = Math.min(
-          idx * lineHeight,
-          lineCount * lineHeight,
-        );
+        textareaRef.current.scrollTop = Math.min(idx * lineHeight, lineCount * lineHeight);
       }
     });
   }, [text]);
@@ -257,12 +249,12 @@ export default function SubtitleEditor() {
   const handleInitializeText = useCallback(() => {
     if (!text.trim()) return;
     const lines = text.split('\n');
-    const hasAnyTimestamp = lines.some(l => /^\[\d{2}:\d{2}:\d{2},\d{3}\]/.test(l.trim()));
+    const hasAnyTimestamp = lines.some((l) => /^\[\d{2}:\d{2}:\d{2},\d{3}\]/.test(l.trim()));
 
     if (!hasAnyTimestamp) {
       // Add [00:00:00,000] to the first non-empty line
       const newLines = [...lines];
-      const firstNonEmpty = newLines.findIndex(l => l.trim().length > 0);
+      const firstNonEmpty = newLines.findIndex((l) => l.trim().length > 0);
       if (firstNonEmpty !== -1) {
         newLines[firstNonEmpty] = `[00:00:00,000]${newLines[firstNonEmpty].trimStart()}`;
         setText(newLines.join('\n'));
@@ -309,8 +301,8 @@ export default function SubtitleEditor() {
   // ============================================================
   // Computed
   // ============================================================
-  const lines = text.split('\n').filter(l => l.trim().length > 0);
-  const timedCount = lines.filter(l => /^\[\d{2}:\d{2}:\d{2},\d{3}\]/.test(l.trim())).length;
+  const lines = text.split('\n').filter((l) => l.trim().length > 0);
+  const timedCount = lines.filter((l) => /^\[\d{2}:\d{2}:\d{2},\d{3}\]/.test(l.trim())).length;
   const untimedCount = lines.length - timedCount;
 
   // ============================================================
@@ -324,9 +316,7 @@ export default function SubtitleEditor() {
           <Clock className="w-7 h-7 text-brand-cyan" />
         </div>
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            Редактор субтитров
-          </h1>
+          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">Редактор субтитров</h1>
           <p className="text-slate-500 dark:text-slate-400">
             Загрузите видео и текст, проставьте тайминги, сохраните SRT
           </p>
@@ -422,9 +412,7 @@ export default function SubtitleEditor() {
                 <SkipBack className="w-4 h-4" />
                 -3 сек
               </button>
-              <span className="text-xs text-slate-400 ml-auto">
-                Пробел или Enter —stamp время
-              </span>
+              <span className="text-xs text-slate-400 ml-auto">Пробел или Enter —stamp время</span>
             </div>
           )}
         </div>
@@ -461,7 +449,7 @@ export default function SubtitleEditor() {
           <textarea
             ref={textareaRef}
             value={text}
-            onChange={e => setText(e.target.value)}
+            onChange={(e) => setText(e.target.value)}
             placeholder={`Вставьте текст или загрузите .txt / .srt файл.\n\nКаждая строка — один субтитр.\nФормат после stamp: [HH:MM:SS,mmm]텍스트\n\nПример:\n너 버리고 도망간 그 새끼가 못됐지\n그건 또 그렇네\n근데 그 얘기 너무 슬프다\n슬플 것도 쌌다`}
             className="w-full h-[400px] lg:h-[500px] px-4 py-3 bg-white/60 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-white font-mono text-sm leading-relaxed resize-y focus:outline-none focus:border-brand-cyan transition-colors"
             spellCheck={false}

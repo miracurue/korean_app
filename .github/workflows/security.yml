@@ -1,0 +1,99 @@
+# ── Security Pipeline: Dependency + Docker + Lint ───────────────
+# Runs on every PR and weekly schedule
+name: 'Security Scan'
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: '0 4 * * 1' # Every Monday at 04:00 UTC
+
+jobs:
+  # ── 1. npm audit: Check dependencies for known CVEs ───────────
+  npm-audit:
+    name: npm audit (dependencies)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run npm audit (root)
+        run: npm audit --audit-level=high
+        continue-on-error: false
+
+      - name: Run npm audit (frontend)
+        run: cd frontend && npm audit --audit-level=high
+        continue-on-error: true
+
+      - name: Run npm audit (backend)
+        run: cd backend && npm audit --audit-level=high
+        continue-on-error: true
+
+  # ── 2. ESLint security rules: Static analysis ────────────────
+  eslint-security:
+    name: ESLint (security rules)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint on backend
+        run: npx eslint backend/src/ --no-error-on-unmatched-pattern
+
+      - name: Run ESLint on frontend
+        run: npx eslint frontend/src/ --no-error-on-unmatched-pattern
+
+  # ── 3. Trivy: Docker image + filesystem scan ──────────────────
+  trivy-scan:
+    name: Trivy (Docker + FS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner (filesystem)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '1'
+          format: 'table'
+          ignore-unfixed: true
+
+      # Also scan Dockerfiles for misconfigurations
+      - name: Run Trivy config scan (Dockerfiles)
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'config'
+          scan-ref: '.'
+          format: 'table'
+          exit-code: '1'
+          severity: 'HIGH,CRITICAL'
+
+  # ── 4. Gitleaks: Secret detection across full repo history ────
+  gitleaks:
+    name: Gitleaks (secret scan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Full history for thorough scanning
+
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

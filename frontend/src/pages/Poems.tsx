@@ -1,23 +1,53 @@
-import { useState } from 'react';
-import { Search, Filter, Volume2, BookOpen } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Search, Volume2, BookOpen } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { POEMS } from '../data/poems';
 import { cn } from '../lib/utils';
 
+interface PoemListItem {
+  id: number;
+  title: string;
+  koreanTitle: string;
+  author: string;
+  tags: string[];
+  hasAudio: boolean;
+  image: string;
+  artisticTranslation: string;
+}
+
 export default function Poems() {
   const [activeTag, setActiveTag] = useState('Все');
-  const ALL_TAGS = ['Все', 'Детские стихи', 'Классика', 'Песни', 'Философия', 'Природа'];
+  const [poems, setPoems] = useState<PoemListItem[]>(POEMS);
 
-  const filtered = activeTag === 'Все'
-    ? POEMS
-    : POEMS.filter(p => p.tags.includes(activeTag));
+  // Load poems from API; fall back to static data if unavailable.
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/poems')
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('bad status'))))
+      .then((data: { items?: PoemListItem[] }) => {
+        if (cancelled) return;
+        if (Array.isArray(data.items) && data.items.length > 0) setPoems(data.items);
+      })
+      .catch(() => {
+        /* offline / empty DB — keep static POEMS */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const ALL_TAGS = ['Все', ...Array.from(new Set(poems.flatMap((p) => p.tags)))];
+
+  const filtered = activeTag === 'Все' ? poems : poems.filter((p) => p.tags.includes(activeTag));
 
   return (
     <div className="p-6 md:p-8 space-y-6 animate-in fade-in duration-500 max-w-4xl mx-auto">
       {/* Header */}
       <header className="flex flex-col sm:flex-row justify-between gap-4">
         <div>
-          <h1 className="text-[length:var(--font-size-page-title)] font-heading font-[--font-weight-page-title] tracking-tight dark:text-[color:var(--color-page-title-dark)] mb-1">Поэзия и Стихи</h1>
+          <h1 className="text-[length:var(--font-size-page-title)] font-heading font-[--font-weight-page-title] tracking-tight dark:text-[color:var(--color-page-title-dark)] mb-1">
+            Поэзия и Стихи
+          </h1>
           <p className="text-zinc-400">Читайте и изучайте корейский через поэзию.</p>
         </div>
         <div className="relative shrink-0">
@@ -32,7 +62,7 @@ export default function Poems() {
 
       {/* Tag filter pills */}
       <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-        {ALL_TAGS.map(tag => (
+        {ALL_TAGS.map((tag) => (
           <button
             key={tag}
             onClick={() => setActiveTag(tag)}
@@ -40,7 +70,7 @@ export default function Poems() {
               'px-4 py-1.5 rounded-full text-sm font-medium border transition-all whitespace-nowrap',
               activeTag === tag
                 ? 'bg-indigo-600 border-indigo-500 text-white shadow-md shadow-indigo-500/20'
-                : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700',
             )}
           >
             {tag}
@@ -50,7 +80,7 @@ export default function Poems() {
 
       {/* Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-        {filtered.map(poem => (
+        {filtered.map((poem) => (
           <Link
             key={poem.id}
             to={`/poem/${poem.id}`}
@@ -93,7 +123,7 @@ export default function Poems() {
               </p>
 
               <div className="flex flex-wrap gap-1.5">
-                {poem.tags.slice(0, 3).map(tag => (
+                {poem.tags.slice(0, 3).map((tag) => (
                   <span
                     key={tag}
                     className="text-[10px] uppercase tracking-wider font-semibold text-zinc-500 bg-zinc-950/80 border border-zinc-800/50 px-1.5 py-0.5 rounded-md"
@@ -109,4 +139,3 @@ export default function Poems() {
     </div>
   );
 }
-

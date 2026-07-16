@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS videos (
     series_title    VARCHAR(255)   NOT NULL,             -- Название сериала ("Токкэби")
     episode_number  VARCHAR(10)    NOT NULL,             -- Номер серии ("01", "02"...)
     video_url       TEXT           NOT NULL,             -- Путь к видео-файлу
-    tags            TEXT           DEFAULT NULL,         -- Теги/категории
+    tags            JSONB          DEFAULT '[]'::JSONB,  -- Теги: ["в ресторане", "встреча"]
+    thumbnail_url   TEXT           DEFAULT NULL,         -- Путь к скриншоту-превью (относительно /media)
     created_at      TIMESTAMP      DEFAULT NOW()         -- Дата добавления
 );
 
@@ -29,7 +30,10 @@ COMMENT ON COLUMN videos.id          IS 'Уникальный код видео 
 COMMENT ON COLUMN videos.series_title IS 'Название сериала';
 COMMENT ON COLUMN videos.episode_number IS 'Номер серии (строка для гибкости: "01", "OVA" и т.д.)';
 COMMENT ON COLUMN videos.video_url   IS 'Путь к видео-файлу в хранилище';
-COMMENT ON COLUMN videos.tags        IS 'Теги и категории';
+COMMENT ON COLUMN videos.tags        IS 'Массив тегов в JSONB: ["в ресторане", "встреча", "начальный"]';
+
+-- GIN индекс для быстрого поиска по тегам
+CREATE INDEX idx_videos_tags ON videos USING GIN (tags);
 
 -- -----------------------------------------------------------
 -- 2. fragments — Блоки субтитров (одна строка = одна фраза)
@@ -63,13 +67,21 @@ CREATE INDEX idx_fragments_video_id ON fragments(video_id);
 CREATE TABLE IF NOT EXISTS dictionary (
     id              VARCHAR(32)    PRIMARY KEY,          -- Код слова (например "W1350")
     base_word       VARCHAR(255)   NOT NULL,             -- Слово в начальной форме
-    translations    JSONB          DEFAULT '[]'::JSONB   -- Массив переводов: ["ты", "вы"]
+    translations    JSONB          DEFAULT '[]'::JSONB,  -- Массив переводов: ["ты", "вы"]
+    part_of_speech  VARCHAR(30)    DEFAULT NULL,         -- Часть речи: noun, verb, adjective, ...
+    topik_level     SMALLINT       DEFAULT NULL,         -- Уровень TOPIK: 1-6 (NULL для AI-сгенерированных)
+    frequency_rank  INTEGER        DEFAULT NULL,         -- Ранг по частотности (1 = самое частотное)
+    source          VARCHAR(20)    DEFAULT 'wiktionary'  -- Источник: wiktionary | ai
 );
 
-COMMENT ON TABLE  dictionary              IS 'Глобальный словарь — начальные формы слов';
-COMMENT ON COLUMN dictionary.id            IS 'Уникальный код слова (например "W1350")';
+COMMENT ON TABLE  dictionary              IS 'Глобальный словарь — начальные формы слов (предзаполнен из Wiktionary)';
+COMMENT ON COLUMN dictionary.id            IS 'Уникальный код слова (например "W1350" — wiktionary, "AIxxxx" — сгенерировано)';
 COMMENT ON COLUMN dictionary.base_word     IS 'Слово в начальной форме (инфинитив)';
 COMMENT ON COLUMN dictionary.translations  IS 'Массив переводов в JSONB: ["ты", "вы"]';
+COMMENT ON COLUMN dictionary.part_of_speech IS 'Часть речи: noun, verb, adjective, adverb, particle, ...';
+COMMENT ON COLUMN dictionary.topik_level   IS 'Уровень TOPIK: 1-6 (NULL для AI-сгенерированных или неразмеченных)';
+COMMENT ON COLUMN dictionary.frequency_rank IS 'Ранг по частотности (1 = самое частотное слово)';
+COMMENT ON COLUMN dictionary.source        IS 'Источник записи: wiktionary (предзаполнен) | ai (сгенерирован при переводе)';
 
 -- B-Tree индекс для быстрого поиска по слову
 CREATE INDEX idx_dictionary_base_word ON dictionary(base_word);
@@ -86,9 +98,9 @@ CREATE TABLE IF NOT EXISTS fragment_words (
     word_in_text        VARCHAR(255)   NOT NULL,             -- Слово как в тексте (с частицами)
     char_start          INT            DEFAULT NULL,          -- Индекс начального символа в original_text
     char_end            INT            DEFAULT NULL,          -- Индекс конечного символа в original_text
-    context_translation VARCHAR(500)   DEFAULT NULL,         -- Перевод в данном контексте
+    context_translation TEXT           DEFAULT NULL,         -- Перевод в данном контексте (TEXT — без ограничения длины)
     grammar_note        TEXT           DEFAULT NULL,         -- Грамматическое пояснение
-    position            VARCHAR(50)    DEFAULT NULL          -- Синтаксическая роль ("подлежащее", "связка")
+    position            VARCHAR(200)   DEFAULT NULL          -- Синтаксическая роль ("подлежащее", "связка") — увеличено с 50 для полных ответов ИИ
 );
 
 COMMENT ON TABLE  fragment_words                  IS 'Пословный разбор предложения — связка fragment ↔ dictionary';
@@ -115,12 +127,16 @@ CREATE TABLE IF NOT EXISTS users (
     id              UUID           PRIMARY KEY DEFAULT gen_random_uuid(),
     email           VARCHAR(255)   NOT NULL UNIQUE,
     password_hash   VARCHAR(255)   NOT NULL,
+    is_admin        BOOLEAN        NOT NULL DEFAULT FALSE,        -- Флаг администратора (доступ к /api/admin/*)
+    is_banned       BOOLEAN        NOT NULL DEFAULT FALSE,        -- Флаг бана (TRUE = вход заблокирован)
     created_at      TIMESTAMP      DEFAULT NOW()
 );
 
 COMMENT ON TABLE  users              IS 'Аккаунты пользователей';
 COMMENT ON COLUMN users.email         IS 'Уникальный email для входа';
-COMMENT ON COLUMN users.password_hash IS 'Хэш пароля (bcrypt/argon2)';
+COMMENT ON COLUMN users.password_hash IS 'Хэш пароля (bcrypt)';
+COMMENT ON COLUMN users.is_admin      IS 'Флаг администратора: TRUE = доступ к /api/admin/* операциям (управление контентом)';
+COMMENT ON COLUMN users.is_banned     IS 'Флаг бана: TRUE = пользователь не может войти';
 
 -- -----------------------------------------------------------
 -- 6. user_vocabulary — Личный словарь и прогресс (Spaced Repetition)

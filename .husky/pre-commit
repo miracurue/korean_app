@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+# ── Pre-commit hook ──────────────────────────────────────────────
+# 1. lint-staged: ESLint (security rules) + Prettier on staged files
+# 2. Gitleaks: scan staged changes for leaked secrets/credentials
+
+# Run lint-staged (ESLint + Prettier on staged files only)
+npx lint-staged
+
+# ── Gitleaks: detect secrets in staged changes ──────────────────
+# Uses Docker to run gitleaks without requiring a binary install
+# If Docker is unavailable, gracefully skip with a warning
+if command -v docker >/dev/null 2>&1; then
+  # Create a temporary .git-safe-directory for gitleaks
+  docker run --rm \
+    -v "$(pwd):/repo" -w /repo \
+    zricethezav/gitleaks:latest \
+    git --staged --redact --verbose \
+    || { echo "❌ Gitleaks detected potential secrets! Remove them before committing."; exit 1; }
+else
+  echo "⚠️  Docker not found — skipping gitleaks secret scan. Install Docker for full protection."
+fi

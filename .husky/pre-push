@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+# ── Pre-push hook ────────────────────────────────────────────────
+# Runs full type-check + dependency audit before pushing to remote
+
+echo "🔍 Running pre-push checks..."
+
+# ── 1. TypeScript type-check (both workspaces) ──────────────────
+echo "   📝 TypeScript type-check..."
+cd frontend && npx tsc --noEmit 2>&1 || { echo "❌ Frontend TypeScript check failed! Fix errors before pushing."; exit 1; }
+cd ../backend && npx tsc --noEmit 2>&1 || { echo "❌ Backend TypeScript check failed! Fix errors before pushing."; exit 1; }
+cd ..
+
+# ── 2. npm audit (check dependencies for known CVEs) ────────────
+echo "   🛡️  npm audit..."
+npm audit --audit-level=high 2>&1 || {
+  echo "⚠️  npm audit found high/critical vulnerabilities!"
+  echo "   Run 'npm audit' for details and 'npm audit fix' to resolve."
+  echo "   To skip this check, use: git push --no-verify"
+  exit 1
+}
+
+echo "✅ Pre-push checks passed!"

@@ -2,6 +2,9 @@ FROM node:22-alpine
 
 WORKDIR /app
 
+# Install ffmpeg for video screenshot generation
+RUN apk add --no-cache ffmpeg
+
 # Copy root workspace config
 COPY package.json package-lock.json ./
 COPY backend/package.json ./backend/

@@ -34,6 +34,7 @@ interface VideoInfo {
   series_title: string;
   episode_number: string;
   video_url: string;
+  thumbnail_url?: string | null;
   tags: string | null;
 }
 
@@ -91,19 +92,21 @@ export default function VideoPlayer() {
   // Load data from API
   useEffect(() => {
     if (!videoId) return;
+    // intentional: show the loading state again whenever videoId changes
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
 
     fetch(`/api/dramas/${videoId}/fragments`)
-      .then(res => {
+      .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
-      .then(data => {
+      .then((data) => {
         setVideo(data.video);
         setFragments(data.fragments || []);
         setLoading(false);
       })
-      .catch(err => {
+      .catch((err) => {
         console.error('Failed to load fragments:', err);
         setError(err.message);
         setLoading(false);
@@ -114,7 +117,11 @@ export default function VideoPlayer() {
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    isPlaying ? v.play().catch(() => setIsPlaying(false)) : v.pause();
+    if (isPlaying) {
+      v.play().catch(() => setIsPlaying(false));
+    } else {
+      v.pause();
+    }
   }, [isPlaying]);
 
   const handleTimeUpdate = () => {
@@ -134,15 +141,19 @@ export default function VideoPlayer() {
   };
 
   const toggleSaveWord = (wordText: string) => {
-    setSavedWords(prev => {
+    setSavedWords((prev) => {
       const next = new Set(prev);
-      next.has(wordText) ? next.delete(wordText) : next.add(wordText);
+      if (next.has(wordText)) {
+        next.delete(wordText);
+      } else {
+        next.add(wordText);
+      }
       return next;
     });
   };
 
   // Find active fragment based on current video time
-  const activeFragment = fragments.find(f => {
+  const activeFragment = fragments.find((f) => {
     const start = parseTime(f.time_start);
     const end = parseTime(f.time_end);
     return currentTime >= start && currentTime <= end;
@@ -151,6 +162,8 @@ export default function VideoPlayer() {
   // When a new fragment becomes active, auto-select it
   useEffect(() => {
     if (activeFragment) {
+      // intentional: sync selection state to the derived `activeFragment`
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedLineId(activeFragment.fragment_id);
       setSelectedWord(null); // Reset word selection when line changes
     }
@@ -165,7 +178,7 @@ export default function VideoPlayer() {
   };
 
   // Selected line data for sidebar
-  const selectedLine = fragments.find(f => f.fragment_id === selectedLineId);
+  const selectedLine = fragments.find((f) => f.fragment_id === selectedLineId);
 
   if (loading) {
     return (
@@ -206,11 +219,19 @@ export default function VideoPlayer() {
               <video
                 ref={videoRef}
                 src={video.video_url}
+                poster={
+                  video.thumbnail_url
+                    ? video.thumbnail_url.startsWith('/media/') ||
+                      video.thumbnail_url.startsWith('http')
+                      ? video.thumbnail_url
+                      : `/media/${video.thumbnail_url}`
+                    : undefined
+                }
                 className="w-full h-full object-contain"
                 onTimeUpdate={handleTimeUpdate}
                 onLoadedMetadata={handleLoadedMetadata}
                 onEnded={() => setIsPlaying(false)}
-                onClick={() => setIsPlaying(prev => !prev)}
+                onClick={() => setIsPlaying((prev) => !prev)}
                 playsInline
               />
             ) : (
@@ -250,24 +271,31 @@ export default function VideoPlayer() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-6">
                     <button
-                      onClick={() => setIsPlaying(prev => !prev)}
+                      onClick={() => setIsPlaying((prev) => !prev)}
                       className="text-white hover:text-brand-cyan transition-colors"
                     >
-                      {isPlaying
-                        ? <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-                        : <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg>}
+                      {isPlaying ? (
+                        <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24">
+                          <rect x="6" y="4" width="4" height="16" />
+                          <rect x="14" y="4" width="4" height="16" />
+                        </svg>
+                      ) : (
+                        <svg className="w-8 h-8 fill-current" viewBox="0 0 24 24">
+                          <polygon points="5,3 19,12 5,21" />
+                        </svg>
+                      )}
                     </button>
                     <span className="text-sm text-slate-300 font-medium font-mono">
                       {formatTime(currentTime)} / {formatTime(duration)}
                     </span>
                   </div>
                   <button
-                    onClick={() => setShowSubtitles(prev => !prev)}
+                    onClick={() => setShowSubtitles((prev) => !prev)}
                     className={cn(
                       'p-2 rounded-lg transition-colors',
                       showSubtitles
                         ? 'text-brand-cyan bg-brand-cyan/10'
-                        : 'text-slate-400 hover:text-white'
+                        : 'text-slate-400 hover:text-white',
                     )}
                   >
                     <Subtitles className="w-5 h-5" />
@@ -283,7 +311,8 @@ export default function VideoPlayer() {
             <div className="flex flex-wrap gap-3 justify-center relative z-10 max-w-4xl">
               {activeFragment ? (
                 activeFragment.words.map((fw, wIdx) => {
-                  const isSelected = selectedWord?.word_in_text === fw.word_in_text &&
+                  const isSelected =
+                    selectedWord?.word_in_text === fw.word_in_text &&
                     selectedLineId === activeFragment.fragment_id;
                   const isSaved = savedWords.has(fw.word_in_text);
                   return (
@@ -299,7 +328,7 @@ export default function VideoPlayer() {
                         isSelected
                           ? 'bg-brand-cyan/30 text-white font-bold -translate-y-1'
                           : 'text-slate-300 hover:text-white hover:bg-white/5',
-                        isSaved && 'border-b-2 border-brand-cyan pb-0.5'
+                        isSaved && 'border-b-2 border-brand-cyan pb-0.5',
                       )}
                     >
                       {fw.word_in_text}
@@ -315,21 +344,20 @@ export default function VideoPlayer() {
           {/* ========== Subtitle list (scrollable, below the strip) ========== */}
           <div className="border-t border-white/10 bg-slate-950/60">
             <button
-              onClick={() => setShowFullSubtitleList(prev => !prev)}
+              onClick={() => setShowFullSubtitleList((prev) => !prev)}
               className="w-full px-6 py-2 flex items-center justify-between text-slate-400 hover:text-white transition-colors"
             >
-              <span className="text-sm font-medium">
-                Все субтитры ({fragments.length})
-              </span>
-              {showFullSubtitleList
-                ? <ChevronDown className="w-4 h-4" />
-                : <ChevronUp className="w-4 h-4" />
-              }
+              <span className="text-sm font-medium">Все субтитры ({fragments.length})</span>
+              {showFullSubtitleList ? (
+                <ChevronDown className="w-4 h-4" />
+              ) : (
+                <ChevronUp className="w-4 h-4" />
+              )}
             </button>
 
             {showFullSubtitleList && (
               <div className="max-h-60 overflow-y-auto scrollbar-hide px-4 pb-3 space-y-1">
-                {fragments.map(frag => {
+                {fragments.map((frag) => {
                   const isActive = activeFragment?.fragment_id === frag.fragment_id;
                   const isSelected = selectedLineId === frag.fragment_id;
 
@@ -352,7 +380,7 @@ export default function VideoPlayer() {
                           ? 'bg-brand-cyan/15 border border-brand-cyan/30'
                           : isSelected
                             ? 'bg-slate-800/60 border border-slate-700/50'
-                            : 'hover:bg-slate-800/40 border border-transparent'
+                            : 'hover:bg-slate-800/40 border border-transparent',
                       )}
                     >
                       <div className="flex items-start gap-3">
@@ -360,17 +388,21 @@ export default function VideoPlayer() {
                           {frag.time_start}
                         </span>
                         <div className="flex-1 min-w-0">
-                          <p className={cn(
-                            'text-sm font-korean leading-relaxed',
-                            isActive ? 'text-white font-medium' : 'text-slate-300'
-                          )}>
+                          <p
+                            className={cn(
+                              'text-sm font-korean leading-relaxed',
+                              isActive ? 'text-white font-medium' : 'text-slate-300',
+                            )}
+                          >
                             {frag.original_text}
                           </p>
                           {frag.translated_text && (
-                            <p className={cn(
-                              'text-xs mt-0.5',
-                              isActive ? 'text-brand-cyan/80' : 'text-slate-500'
-                            )}>
+                            <p
+                              className={cn(
+                                'text-xs mt-0.5',
+                                isActive ? 'text-brand-cyan/80' : 'text-slate-500',
+                              )}
+                            >
                               {frag.translated_text}
                             </p>
                           )}
@@ -398,7 +430,7 @@ export default function VideoPlayer() {
                     </h2>
                     <p className="text-xl text-brand-cyan font-medium">
                       {selectedWord.context_translation ||
-                        (selectedWord.translations?.filter(Boolean).join(', ')) ||
+                        selectedWord.translations?.filter(Boolean).join(', ') ||
                         '—'}
                     </p>
                   </div>
@@ -409,7 +441,7 @@ export default function VideoPlayer() {
                       'p-2.5 rounded-xl border transition-all duration-300 shrink-0',
                       savedWords.has(selectedWord.word_in_text)
                         ? 'bg-brand-cyan/10 border-brand-cyan/30 text-brand-cyan shadow-[0_0_15px_rgba(112,161,215,0.15)]'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-brand-cyan'
+                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-brand-cyan',
                     )}
                   >
                     <BookOpen className="w-5 h-5" />
@@ -449,9 +481,7 @@ export default function VideoPlayer() {
                     <p className="text-xs text-brand-cyan uppercase tracking-wider mb-2 font-semibold">
                       Синтаксическая роль
                     </p>
-                    <p className="text-sm text-slate-300">
-                      {selectedWord.position}
-                    </p>
+                    <p className="text-sm text-slate-300">{selectedWord.position}</p>
                   </div>
                 )}
 

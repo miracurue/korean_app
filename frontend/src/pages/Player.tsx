@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Bookmark, CheckCircle2, BookOpen, MessageCircle, Sparkles } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { formatTime } from '../lib/formatTime';
 import { parseLrc } from '../lib/subtitleParser';
@@ -10,11 +10,42 @@ import type { SubtitleBlock, SubtitleWord } from '../types/media';
 import PageHeader from '../components/PageHeader';
 import WordAnalysisSidebar from '../components/WordAnalysisSidebar';
 
+interface Track {
+  id: number;
+  title: string;
+  artist: string;
+  year: number;
+  tags: string[];
+  image: string;
+  audioUrl: string;
+  lrcUrl: string | null;
+}
+
 export default function Player() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const song = MUSIC.find(m => m.id === Number(id));
+  // Initialise from the static catalog so the page renders instantly & works offline,
+  // then refresh from the API if available.
+  const [song, setSong] = useState<Track | null>(
+    () => MUSIC.find((m) => m.id === Number(id)) ?? null,
+  );
+
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    fetch(`/api/music/${id}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: Track | null) => {
+        if (!cancelled && data) setSong(data);
+      })
+      .catch(() => {
+        /* offline / not in DB — keep static fallback */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -37,11 +68,11 @@ export default function Player() {
 
     if (song.lrcUrl) {
       fetch(song.lrcUrl)
-        .then(res => {
+        .then((res) => {
           if (!res.ok) throw new Error('Failed to load LRC');
           return res.text();
         })
-        .then(text => {
+        .then((text) => {
           setSubtitles(parseLrc(text));
           setHasLrc(true);
         })
@@ -50,6 +81,8 @@ export default function Player() {
           setHasLrc(false);
         });
     } else {
+      // intentional: reset lyrics UI state when the song has no LRC file
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSubtitles([]);
       setHasLrc(false);
     }
@@ -57,9 +90,11 @@ export default function Player() {
 
   useEffect(() => {
     if (audioRef.current) {
-      isPlaying
-        ? audioRef.current.play().catch(() => setIsPlaying(false))
-        : audioRef.current.pause();
+      if (isPlaying) {
+        audioRef.current.play().catch(() => setIsPlaying(false));
+      } else {
+        audioRef.current.pause();
+      }
     }
   }, [isPlaying]);
 
@@ -87,7 +122,7 @@ export default function Player() {
       }
     }
 
-    const index = subtitles.findIndex(sub => time >= sub.start && time < sub.end);
+    const index = subtitles.findIndex((sub) => time >= sub.start && time < sub.end);
     if (index !== -1 && index !== activeSubtitleIndex) {
       setActiveSubtitleIndex(index);
       if (lyricsContainerRef.current) {
@@ -95,8 +130,7 @@ export default function Player() {
         activeEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     } else if (index === -1) {
-      const isPastLast =
-        subtitles.length > 0 && time >= subtitles[subtitles.length - 1].start;
+      const isPastLast = subtitles.length > 0 && time >= subtitles[subtitles.length - 1].start;
       if (isPastLast && activeSubtitleIndex !== subtitles.length - 1) {
         setActiveSubtitleIndex(subtitles.length - 1);
       } else if (!isPastLast) {
@@ -119,9 +153,13 @@ export default function Player() {
   };
 
   const toggleSaveWord = (wordText: string) => {
-    setSavedWords(prev => {
+    setSavedWords((prev) => {
       const next = new Set(prev);
-      next.has(wordText) ? next.delete(wordText) : next.add(wordText);
+      if (next.has(wordText)) {
+        next.delete(wordText);
+      } else {
+        next.add(wordText);
+      }
       return next;
     });
   };
@@ -131,7 +169,7 @@ export default function Player() {
     if (!hoveredWord) return;
     setIsGenerating(true);
     setTimeout(() => {
-      setHoveredWord(prev =>
+      setHoveredWord((prev) =>
         prev
           ? {
               ...prev,
@@ -139,7 +177,7 @@ export default function Player() {
               grammar: '[С сервера] Грамматический анализ.',
               culturalComment: `Контекстное использование «${prev.text}» в данной песне.`,
             }
-          : prev
+          : prev,
       );
       setIsGenerating(false);
     }, 800);
@@ -167,11 +205,7 @@ export default function Player() {
         onEnded={() => setIsPlaying(false)}
       />
 
-      <PageHeader
-        onBack={() => navigate(-1)}
-        title={song.title}
-        subtitle={song.artist}
-      />
+      <PageHeader onBack={() => navigate(-1)} title={song.title} subtitle={song.artist} />
 
       <div className="flex-1 flex overflow-hidden flex-col md:flex-row">
         {/* Left: audio player + scrolling lyrics */}
@@ -182,9 +216,16 @@ export default function Player() {
               onClick={() => setIsPlaying(!isPlaying)}
               className="w-10 h-10 sm:w-12 sm:h-12 flex-shrink-0 flex items-center justify-center bg-brand-cyan text-white rounded-full shadow-lg shadow-brand-cyan/30 hover:scale-105 transition-transform"
             >
-              {isPlaying
-                ? <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-current" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-                : <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-current ml-1" viewBox="0 0 24 24"><polygon points="5,3 19,12 5,21"/></svg>}
+              {isPlaying ? (
+                <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-current" viewBox="0 0 24 24">
+                  <rect x="6" y="4" width="4" height="16" />
+                  <rect x="14" y="4" width="4" height="16" />
+                </svg>
+              ) : (
+                <svg className="w-4 h-4 sm:w-5 sm:h-5 fill-current ml-1" viewBox="0 0 24 24">
+                  <polygon points="5,3 19,12 5,21" />
+                </svg>
+              )}
             </button>
 
             <div className="flex-1 flex flex-col gap-1.5 min-w-0">
@@ -193,10 +234,13 @@ export default function Player() {
                 <div className="flex items-center gap-2 group relative">
                   <svg
                     className="w-3.5 h-3.5 text-slate-400 hover:text-brand-cyan cursor-pointer"
-                    onClick={() => setVolume(v => (v === 0 ? 1 : 0))}
-                    fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
+                    onClick={() => setVolume((v) => (v === 0 ? 1 : 0))}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
                   >
-                    <path d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07"/>
+                    <path d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07" />
                   </svg>
                   <div
                     className="hidden sm:group-hover:flex w-20 h-1 bg-slate-200 dark:bg-slate-800 rounded-full cursor-pointer relative items-center"
@@ -241,7 +285,7 @@ export default function Player() {
                   'mb-8 transition-all duration-500 cursor-pointer group/line',
                   activeSubtitleIndex === idx
                     ? 'opacity-100 scale-105 transform origin-left'
-                    : 'opacity-40 hover:opacity-70'
+                    : 'opacity-40 hover:opacity-70',
                 )}
                 onClick={() => handleSeek(sub.start)}
               >
@@ -263,7 +307,7 @@ export default function Player() {
                           isSaved && 'text-brand-cyan border-b-2 border-brand-cyan/50 pb-0.5',
                           activeSubtitleIndex === idx
                             ? 'font-bold text-brand-cyan cursor-text'
-                            : 'cursor-pointer'
+                            : 'cursor-pointer',
                         )}
                       >
                         {word.text}
