@@ -112,31 +112,49 @@
 
 ### 3. `dictionary` — Глобальный словарь
 
-Справочник начальных форм слов. Одно слово — одна запись.
+Справочник начальных форм слов. Одно слово (`base_word`) — одна запись (омонимы схлопнуты в одну строку — см. ограничение ниже).
 
 | Колонка | Тип | Обязательное | Описание |
 |---------|-----|:---:|----------|
 | `id` | `VARCHAR(32)` | PK | Код слова (например `"W1350"`) |
 | `base_word` | `VARCHAR(255)` | ✅ | Слово в начальной форме |
-| `translations` | `JSONB` | default `[]` | Массив переводов: `["ты", "вы"]` |
+| `translations` | `JSONB` | default `[]` | Английские переводы (исходно из Wiktionary): `["you"]` |
+| `translations_ru` | `JSONB` | default `[]` | Русские переводы: `["ты", "вы"]` |
+| `part_of_speech` | `VARCHAR(30)` | | `noun`, `verb`, `adjective`, `particle`, ... |
+| `topik_level` | `SMALLINT` | | Уровень TOPIK 1–6 (грубая оценка по `word_grade` КРДИКТ: 초급→2, 중급→4, 고급→6) |
+| `frequency_rank` | `INTEGER` | | Ранг по частотности (1 = самое частотное) |
+| `source` | `VARCHAR(20)` | default `wiktionary` | Источник самой записи слова: `wiktionary` \| `ai` |
+| `pronunciation` | `VARCHAR(255)` | | Произношение (из КРДИКТ, напр. `학꾜` для `학교`) |
+| `definition_ko` | `TEXT` | | Толкование на корейском (из КРДИКТ) |
+| `definition_ru` | `TEXT` | | Толкование на русском (из КРДИКТ, `trans_dfn`) |
+| `ru_source` | `VARCHAR(20)` | | Источник `translations_ru`: `krdict` (проверенный перевод НИКЯ, см. ниже) \| `ai` (непроверенный LLM-перевод) \| `NULL` (нет перевода) |
+| `krdict_target_code` | `INTEGER` | | `target_code` совпавшей статьи в КРДИКТ (для повторной синхронизации) |
+
+**Источник `ru_source = 'krdict'`:** [한국어기초사전](https://krdict.korean.go.kr) — «Корейский словарь для изучающих» Национального института корейского языка (NIKL), переведённый профессиональными переводчиками на 11 языков, включая русский. Распространяется по лицензии CC BY-SA 2.0 KR. Собран через `scripts/krdict_ru_import.py` (Open API, точное совпадение `base_word`), покрывает ≈45–50% слов в таблице (остальное — редкие/устаревшие формы, отсутствующие в этом учебном словаре). `ru_source = 'ai'` — более ранний непроверенный проход через z.ai (перевод английского гloss'а), покрывает часть оставшихся слов; сохранён как запасной вариант, но не считается авторитетным.
+
+**Ограничение:** омонимы (разные слова с одинаковым написанием, напр. `배` = «живот» / «лодка» / «груша» / «в два раза») схлопываются в одну строку — `translations_ru` объединяет переводы всех значений КРДИКТ без разделения по смыслу.
 
 **Индексы:**
 - `idx_dictionary_base_word` — B-Tree на `base_word` (быстрый поиск по слову)
 - `idx_dictionary_translations` — GIN на `translations` (поиск по JSONB)
+- `idx_dictionary_translations_ru` — GIN на `translations_ru`
+- `idx_dictionary_pos`, `idx_dictionary_topik`, `idx_dictionary_ru_source` — B-Tree
 
 **Пример данных:**
 
-| id | base_word | translations |
-|----|-----------|-------------|
-| W1350 | 너 | `["ты"]` |
-| W1753 | 새끼 | `["детеныш", "ублюдок"]` |
-| W5313 | 뭐 | `["что", "кто"]` |
+| id | base_word | translations_ru | ru_source |
+|----|-----------|-----------------|-----------|
+| W1350 | 너 | `["ты"]` | `krdict` |
+| W1753 | 새끼 | `["детеныш", "ублюдок"]` | `ai` |
+| W5313 | 뭐 | `["что", "кто"]` | `krdict` |
 
 **Запрос для поиска перевода:**
 ```sql
 SELECT * FROM dictionary WHERE base_word = '너';
 -- или поиск по переводу:
-SELECT * FROM dictionary WHERE translations @> '["ты"]';
+SELECT * FROM dictionary WHERE translations_ru @> '["ты"]';
+-- только проверенные (словарные) переводы:
+SELECT * FROM dictionary WHERE ru_source = 'krdict';
 ```
 
 ---
